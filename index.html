@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 칠판 (Smart Blackboard)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome 아이콘 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 리얼한 칠판 텍스처 및 배경 스타일 */
+        .blackboard-surface {
+            background-color: #163024;
+            background-image: 
+                radial-gradient(circle at 50% 45%, rgba(42, 82, 62, 0.45) 0%, rgba(16, 36, 27, 0.85) 100%),
+                repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 4px),
+                repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 4px);
+            box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.7);
+        }
+
+        /* 나무 칠판 프레임 느낌 */
+        .wood-frame {
+            border: 10px solid #5c3a21;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 10px rgba(0, 0, 0, 0.8);
+        }
+
+        /* 커스텀 스크롤바 숨김 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 툴 버튼 활성화 애니메이션 */
+        .tool-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .tool-btn.active {
+            background-color: #10b981;
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+        }
+
+        /* 색상 버튼 선택 효과 */
+        .color-btn {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .color-btn.active {
+            transform: scale(1.2);
+            box-shadow: 0 0 0 2px #1f2937, 0 0 0 4px #ffffff;
+        }
+    </style>
+</head>
+<body class="bg-stone-900 text-gray-100 h-screen w-screen flex flex-col">
+
+    <!-- 상단 툴바 영역 -->
+    <header class="bg-stone-800/95 backdrop-blur-md border-b border-stone-700 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-30 shadow-lg">
+        
+        <!-- 로고 및 타이틀 -->
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shadow-inner">
+                <i class="fa-solid fa-chalkboard-user text-white text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base tracking-tight text-white leading-tight">스마트 칠판</h1>
+                <p class="text-[11px] text-stone-400 hidden sm:block">PC 판서 및 강의용 화이트/블랙보드</p>
+            </div>
+        </div>
+
+        <!-- 메인 도구 그룹 (펜, 형광펜, 지우개, 도형, 텍스트) -->
+        <div class="flex items-center gap-1.5 bg-stone-900/80 p-1.5 rounded-2xl border border-stone-700/70 overflow-x-auto no-scrollbar">
+            <!-- 일반 펜 (분필) -->
+            <button id="tool-pen" data-tool="pen" class="tool-btn active flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="색깔펜 (단축키: P)">
+                <i class="fa-solid fa-pen"></i>
+                <span class="hidden md:inline">펜</span>
+            </button>
+
+            <!-- 형광펜 -->
+            <button id="tool-highlighter" data-tool="highlighter" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="형광펜 (단축키: H)">
+                <i class="fa-solid fa-highlighter"></i>
+                <span class="hidden md:inline">형광펜</span>
+            </button>
+
+            <!-- 부분 지우개 -->
+            <button id="tool-eraser" data-tool="eraser" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="지우개 (단축키: E)">
+                <i class="fa-solid fa-eraser"></i>
+                <span class="hidden md:inline">지우개</span>
+            </button>
+
+            <div class="h-6 w-[1px] bg-stone-700 mx-1"></div>
+
+            <!-- 도형: 직선 -->
+            <button id="tool-line" data-tool="line" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="직선 그리기 (단축키: L)">
+                <i class="fa-solid fa-slash"></i>
+                <span class="hidden lg:inline">직선</span>
+            </button>
+
+            <!-- 도형: 사각형 -->
+            <button id="tool-rect" data-tool="rect" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="사각형 그리기 (단축키: R)">
+                <i class="fa-regular fa-square"></i>
+                <span class="hidden lg:inline">사각형</span>
+            </button>
+
+            <!-- 도형: 원 -->
+            <button id="tool-circle" data-tool="circle" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="원 그리기 (단축키: C)">
+                <i class="fa-regular fa-circle"></i>
+                <span class="hidden lg:inline">원</span>
+            </button>
+
+            <div class="h-6 w-[1px] bg-stone-700 mx-1"></div>
+
+            <!-- 텍스트 삽입 -->
+            <button id="tool-text" data-tool="text" class="tool-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-700/70" title="텍스트 입력 (단축키: T)">
+                <i class="fa-solid fa-font"></i>
+                <span class="hidden md:inline">텍스트</span>
+            </button>
+        </div>
+
+        <!-- 색상 팔레트 & 굵기 조절 -->
+        <div class="flex items-center gap-3 bg-stone-900/80 px-3 py-1.5 rounded-2xl border border-stone-700/70">
+            <!-- 색상 선택 버튼들 -->
+            <div class="flex items-center gap-2" id="color-palette">
+                <button class="color-btn active w-6 h-6 rounded-full bg-[#ffffff] border border-stone-400" data-color="#ffffff" title="흰색 분필"></button>
+                <button class="color-btn w-6 h-6 rounded-full bg-[#fde047]" data-color="#fde047" title="노란색 분필"></button>
+                <button class="color-btn w-6 h-6 rounded-full bg-[#f87171]" data-color="#f87171" title="분홍/빨간색 분필"></button>
+                <button class="color-btn w-6 h-6 rounded-full bg-[#38bdf8]" data-color="#38bdf8" title="하늘색 분필"></button>
+                <button class="color-btn w-6 h-6 rounded-full bg-[#4ade80]" data-color="#4ade80" title="연두색 분필"></button>
+                <button class="color-btn w-6 h-6 rounded-full bg-[#c084fc]" data-color="#c084fc" title="보라색 분필"></button>
+                <!-- 사용자 지정 컬러 피커 -->
+                <label class="relative w-6 h-6 rounded-full overflow-hidden cursor-pointer border border-stone-500 flex items-center justify-center bg-gradient-to-tr from-pink-500 via-yellow-400 to-cyan-400" title="사용자 지정 색상">
+                    <input type="color" id="custom-color-picker" value="#ffffff" class="opacity-0 absolute inset-0 w-full h-full cursor-pointer">
+                </label>
+            </div>
+
+            <div class="h-6 w-[1px] bg-stone-700"></div>
+
+            <!-- 굵기 / 크기 조절 -->
+            <div class="flex items-center gap-2" title="펜/지우개 굵기 및 글자 크기">
+                <i class="fa-solid fa-circle text-[8px] text-stone-400"></i>
+                <input type="range" id="stroke-size" min="2" max="40" value="4" class="w-20 sm:w-24 accent-emerald-500 cursor-pointer">
+                <span id="size-label" class="text-xs font-mono text-stone-300 w-7 text-right">4px</span>
+            </div>
+        </div>
+
+        <!-- 실행 취소, 전체 지우기, 저장 버튼 -->
+        <div class="flex items-center gap-2">
+            <!-- 되돌리기 (Undo) -->
+            <button id="btn-undo" disabled class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-700 hover:bg-stone-600 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-white transition shadow" title="되돌리기 (Ctrl + Z)">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span class="hidden sm:inline">되돌리기</span>
+            </button>
+
+            <!-- 다시 실행 (Redo) -->
+            <button id="btn-redo" disabled class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-stone-700 hover:bg-stone-600 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-medium text-white transition shadow" title="다시 실행 (Ctrl + Y)">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+
+            <!-- 전체 칠판 지우기 -->
+            <button id="btn-clear" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-sm font-medium text-white transition shadow" title="칠판 전체 지우기">
+                <i class="fa-solid fa-trash-can"></i>
+                <span class="hidden sm:inline">전체 지우기</span>
+            </button>
+
+            <!-- 이미지로 저장 -->
+            <button id="btn-save" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition shadow-md" title="칠판 화면을 이미지(PNG)로 저장">
+                <i class="fa-solid fa-download"></i>
+                <span>저장</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 칠판 영역 -->
+    <main class="flex-1 p-2 sm:p-4 flex items-center justify-center relative overflow-hidden">
+        <div id="board-container" class="w-full h-full rounded-2xl blackboard-surface wood-frame relative overflow-hidden cursor-crosshair">
+            <!-- 실제 그림이 그려지는 메인 캔버스 -->
+            <canvas id="main-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+            
+            <!-- 도형 드래그 미리보기 및 커서 가이드용 임시 캔버스 -->
+            <canvas id="preview-canvas" class="absolute inset-0 w-full h-full block pointer-events-none"></canvas>
+
+            <!-- 도형 편집기 (위치 이동 / 크기 조절 / 확정 / 취소) -->
+            <div id="shape-editor-wrapper" class="hidden absolute z-20 border-2 border-dashed border-sky-400 bg-sky-400/5 rounded-lg select-none" style="min-width: 24px; min-height: 24px;">
+                <!-- 상단 이동 핸들 및 확인/취소 바 -->
+                <div class="absolute -top-9 left-0 flex items-center gap-1 bg-stone-900/95 border border-stone-600 rounded-lg px-2 py-1 shadow-lg whitespace-nowrap">
+                    <div id="shape-drag-handle" class="cursor-move flex items-center gap-1.5 text-xs text-stone-200 hover:text-white px-1.5 py-0.5 rounded bg-stone-800" title="드래그하여 도형 위치 이동">
+                        <i class="fa-solid fa-up-down-left-right text-sky-400"></i>
+                        <span>도형 이동</span>
+                    </div>
+                    <div class="h-3.5 w-[1px] bg-stone-700 mx-0.5"></div>
+                    <button type="button" id="shape-confirm-btn" class="px-2 py-0.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium" title="도형 확정 (Enter)">
+                        <i class="fa-solid fa-check"></i>
+                    </button>
+                    <button type="button" id="shape-cancel-btn" class="px-2 py-0.5 text-xs bg-rose-600 hover:bg-rose-500 text-white rounded font-medium" title="취소 (Esc)">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <!-- 도형 내부 드래그 이동 영역 -->
+                <div id="shape-inner-drag" class="w-full h-full cursor-move"></div>
+                <!-- 우측 하단 크기 조절 핸들 -->
+                <div id="shape-resize-handle" class="absolute -bottom-2.5 -right-2.5 w-5 h-5 bg-sky-500 hover:bg-sky-400 border-2 border-white rounded-full cursor-nwse-resize flex items-center justify-center shadow-md" title="드래그하여 도형 크기 조절">
+                    <i class="fa-solid fa-up-right-and-down-left-from-center text-[9px] text-white rotate-90"></i>
+                </div>
+            </div>
+
+            <!-- 텍스트 입력용 플로팅 에디터 (이동 / 크기 조절 / 확정 / 취소 버튼 포함) -->
+            <div id="text-editor-wrapper" class="hidden absolute z-20 flex flex-col bg-stone-900/85 backdrop-blur-sm border-2 border-dashed border-emerald-400 rounded-xl shadow-2xl" style="min-width: 180px; min-height: 90px; width: 260px; height: 110px;">
+                <!-- 상단 컨트롤 바: 드래그 이동 핸들, 글자 크기 조절, 확인/취소 버튼 -->
+                <div class="flex items-center justify-between gap-1 bg-stone-800/95 px-2 py-1 rounded-t-[10px] border-b border-stone-700 select-none">
+                    <div id="text-drag-handle" class="cursor-move flex items-center gap-1.5 text-xs text-stone-200 hover:text-white px-1.5 py-0.5 rounded bg-stone-700/80" title="드래그하여 텍스트 상자 이동">
+                        <i class="fa-solid fa-up-down-left-right text-emerald-400"></i>
+                        <span>이동</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="text-font-dec" class="w-5 h-5 flex items-center justify-center rounded bg-stone-700 hover:bg-stone-600 text-xs text-white" title="글자 작게">-</button>
+                        <span id="text-font-display" class="text-[11px] font-mono text-stone-300 w-7 text-center">24</span>
+                        <button type="button" id="text-font-inc" class="w-5 h-5 flex items-center justify-center rounded bg-stone-700 hover:bg-stone-600 text-xs text-white" title="글자 크게">+</button>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="text-confirm-btn" class="px-2 py-0.5 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium" title="입력 완료 (Ctrl+Enter)">
+                            <i class="fa-solid fa-check"></i>
+                        </button>
+                        <button type="button" id="text-cancel-btn" class="px-2 py-0.5 text-xs bg-rose-600 hover:bg-rose-500 text-white rounded font-medium" title="취소 (Esc)">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+                <!-- 텍스트 입력 영역 -->
+                <textarea id="floating-text-input" rows="2" placeholder="여기에 텍스트 입력..." 
+                    class="w-full flex-1 bg-transparent text-white px-2.5 py-1.5 outline-none resize-none leading-snug"></textarea>
+                <!-- 우측 하단 상자 크기 조절 핸들 -->
+                <div id="text-resize-handle" class="absolute -bottom-2 -right-2 w-5 h-5 bg-emerald-500 hover:bg-emerald-400 border-2 border-white rounded-full cursor-nwse-resize flex items-center justify-center shadow-md" title="드래그하여 상자 크기 조절">
+                    <i class="fa-solid fa-up-right-and-down-left-from-center text-[9px] text-white rotate-90"></i>
+                </div>
+            </div>
+
+            <!-- 칠판 하단 분필 받침대 장식 (시각적 디테일) -->
+            <div class="hidden sm:flex items-center gap-3 absolute bottom-2 left-1/2 -translate-x-1/2 bg-stone-900/60 backdrop-blur-sm px-4 py-1 rounded-full border border-stone-700/50 text-[11px] text-stone-300 pointer-events-none">
+                <span><kbd class="px-1.5 py-0.5 bg-stone-800 rounded text-stone-200">P</kbd> 펜</span>
+                <span><kbd class="px-1.5 py-0.5 bg-stone-800 rounded text-stone-200">H</kbd> 형광펜</span>
+                <span><kbd class="px-1.5 py-0.5 bg-stone-800 rounded text-stone-200">E</kbd> 지우개</span>
+                <span><kbd class="px-1.5 py-0.5 bg-stone-800 rounded text-stone-200">T</kbd> 텍스트</span>
+                <span><kbd class="px-1.5 py-0.5 bg-stone-800 rounded text-stone-200">Ctrl+Z</kbd> 되돌리기</span>
+            </div>
+
+            <!-- 오른쪽 하단 제작자 표시 -->
+            <div class="absolute bottom-2.5 right-3.5 text-xs text-stone-300/70 font-medium tracking-wide pointer-events-none select-none">
+                만든이: yuncomsam@naver.com
+            </div>
+        </div>
+    </main>
+
+    <!-- 전체 지우기 확인 커스텀 모달 (alert/confirm 대신 사용) -->
+    <div id="clear-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-stone-800 border border-stone-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center gap-3 text-rose-400 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <h3 class="text-lg font-bold text-white">칠판 전체 지우기</h3>
+            </div>
+            <p class="text-stone-300 text-sm mb-6 leading-relaxed">
+                현재 칠판에 작성된 모든 필기와 도형이 지워집니다.<br>
+                (지운 후에도 '되돌리기' 버튼으로 복구할 수 있습니다.)
+            </p>
+            <div class="flex justify-end gap-2.5">
+                <button id="modal-cancel" class="px-4 py-2 rounded-xl bg-stone-700 hover:bg-stone-600 text-sm font-medium text-stone-200 transition">
+                    취소
+                </button>
+                <button id="modal-confirm" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-semibold text-white transition shadow">
+                    모두 지우기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 알림 토스트 메시지 -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-stone-800 border border-emerald-500/50 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 transform translate-y-20 opacity-0 transition-all duration-300 z-50 pointer-events-none">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-msg" class="text-sm font-medium">알림 메시지</span>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM 요소 참조
+            const boardContainer = document.getElementById('board-container');
+            const mainCanvas = document.getElementById('main-canvas');
+            const previewCanvas = document.getElementById('preview-canvas');
+            const ctx = mainCanvas.getContext('2d', { willReadFrequently: true });
+            const previewCtx = previewCanvas.getContext('2d');
+
+            const toolButtons = document.querySelectorAll('.tool-btn');
+            const colorButtons = document.querySelectorAll('.color-btn');
+            const customColorPicker = document.getElementById('custom-color-picker');
+            const strokeSizeInput = document.getElementById('stroke-size');
+            const sizeLabel = document.getElementById('size-label');
+
+            const btnUndo = document.getElementById('btn-undo');
+            const btnRedo = document.getElementById('btn-redo');
+            const btnClear = document.getElementById('btn-clear');
+            const btnSave = document.getElementById('btn-save');
+
+            const clearModal = document.getElementById('clear-modal');
+            const modalCancel = document.getElementById('modal-cancel');
+            const modalConfirm = document.getElementById('modal-confirm');
+
+            const textEditorWrapper = document.getElementById('text-editor-wrapper');
+            const textInput = document.getElementById('floating-text-input');
+            const textDragHandle = document.getElementById('text-drag-handle');
+            const textResizeHandle = document.getElementById('text-resize-handle');
+            const textConfirmBtn = document.getElementById('text-confirm-btn');
+            const textCancelBtn = document.getElementById('text-cancel-btn');
+            const textFontDec = document.getElementById('text-font-dec');
+            const textFontInc = document.getElementById('text-font-inc');
+            const textFontDisplay = document.getElementById('text-font-display');
+
+            const shapeEditorWrapper = document.getElementById('shape-editor-wrapper');
+            const shapeDragHandle = document.getElementById('shape-drag-handle');
+            const shapeInnerDrag = document.getElementById('shape-inner-drag');
+            const shapeResizeHandle = document.getElementById('shape-resize-handle');
+            const shapeConfirmBtn = document.getElementById('shape-confirm-btn');
+            const shapeCancelBtn = document.getElementById('shape-cancel-btn');
+
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+
+            // 상태 변수
+            let currentTool = 'pen'; // pen, highlighter, eraser, line, rect, circle, text
+            let currentColor = '#ffffff';
+            let currentSize = 4;
+            let isDrawing = false;
+            let startX = 0;
+            let startY = 0;
+            let currentTextFontSize = 24;
+            let highlighterPoints = [];
+            let isTextEditMode = true; // 텍스트 박스 편집 모드 여부
+
+            // 활성 도형 편집 상태
+            let activeShape = null;
+
+            // 실행 취소(Undo) / 다시 실행(Redo) 히스토리 스택
+            const MAX_HISTORY = 30;
+            let historyStack = [];
+            let redoStack = [];
+
+            // 토스트 메시지 표시 함수
+            let toastTimeout;
+            function showToast(message) {
+                toastMsg.textContent = message;
+                toast.classList.remove('translate-y-20', 'opacity-0');
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toast.classList.add('translate-y-20', 'opacity-0');
+                }, 2500);
+            }
+
+            // 캔버스 해상도 초기화 및 리사이즈 대응 (기존 그림 보존)
+            function resizeCanvases() {
+                const rect = boardContainer.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+
+                // 기존 내용 임시 백업
+                let tempCanvas = null;
+                if (mainCanvas.width > 0 && mainCanvas.height > 0) {
+                    tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = mainCanvas.width;
+                    tempCanvas.height = mainCanvas.height;
+                    tempCanvas.getContext('2d').drawImage(mainCanvas, 0, 0);
+                }
+
+                mainCanvas.width = rect.width * dpr;
+                mainCanvas.height = rect.height * dpr;
+                previewCanvas.width = rect.width * dpr;
+                previewCanvas.height = rect.height * dpr;
+
+                ctx.scale(dpr, dpr);
+                previewCtx.scale(dpr, dpr);
+
+                // 백업된 내용 복원
+                if (tempCanvas) {
+                    ctx.save();
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    ctx.drawImage(tempCanvas, 0, 0);
+                    ctx.restore();
+                }
+            }
+
+            // 현재 캔버스 상태 저장 (Undo용)
+            function saveState() {
+                try {
+                    const dataUrl = mainCanvas.toDataURL();
+                    historyStack.push(dataUrl);
+                    if (historyStack.length > MAX_HISTORY) {
+                        historyStack.shift();
+                    }
+                    redoStack = []; // 새 작업 시 Redo 초기화
+                    updateHistoryButtons();
+                } catch (err) {
+                    console.error('상태 저장 오류:', err);
+                }
+            }
+
+            // Undo / Redo 버튼 활성화 업데이트
+            function updateHistoryButtons() {
+                btnUndo.disabled = historyStack.length <= 1;
+                btnRedo.disabled = redoStack.length === 0;
+            }
+
+            // 이미지 데이터 URL을 캔버스에 복원
+            function restoreState(dataUrl) {
+                const img = new Image();
+                img.onload = () => {
+                    ctx.save();
+                    ctx.setTransform(1, 0, 0, 1, 0, 0);
+                    ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+                    ctx.drawImage(img, 0, 0);
+                    ctx.restore();
+                };
+                img.src = dataUrl;
+            }
+
+            // 되돌리기 (Undo)
+            function undo() {
+                if (historyStack.length <= 1) return;
+                const current = historyStack.pop();
+                redoStack.push(current);
+                const previous = historyStack[historyStack.length - 1];
+                restoreState(previous);
+                updateHistoryButtons();
+            }
+
+            // 다시 실행 (Redo)
+            function redo() {
+                if (redoStack.length === 0) return;
+                const next = redoStack.pop();
+                historyStack.push(next);
+                restoreState(next);
+                updateHistoryButtons();
+            }
+
+            // 마우스 및 터치 좌표 계산
+            function getCoordinates(e) {
+                const rect = boardContainer.getBoundingClientRect();
+                let clientX, clientY;
+
+                if (e.touches && e.touches.length > 0) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                } else {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                }
+
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            }
+
+            // 그리기 스타일 설정
+            function setupContextStyle(targetCtx) {
+                targetCtx.lineCap = 'round';
+                targetCtx.lineJoin = 'round';
+
+                if (currentTool === 'eraser') {
+                    targetCtx.globalCompositeOperation = 'destination-out';
+                    targetCtx.globalAlpha = 1.0;
+                    targetCtx.lineWidth = Math.max(currentSize * 2.5, 16);
+                } else if (currentTool === 'highlighter') {
+                    targetCtx.globalCompositeOperation = 'source-over';
+                    targetCtx.globalAlpha = 0.25; // 글씨 뒤로 비치는 선명하고 은은한 반투명 형광펜 효과
+                    targetCtx.strokeStyle = currentColor;
+                    targetCtx.lineWidth = Math.max(currentSize * 3, 18);
+                } else {
+                    targetCtx.globalCompositeOperation = 'source-over';
+                    targetCtx.globalAlpha = 1.0;
+                    targetCtx.strokeStyle = currentColor;
+                    targetCtx.fillStyle = currentColor;
+                    targetCtx.lineWidth = currentSize;
+                }
+            }
+
+            // 도형 그리기 함수
+            function drawShape(targetCtx, tool, x1, y1, x2, y2) {
+                targetCtx.beginPath();
+                if (tool === 'line') {
+                    targetCtx.moveTo(x1, y1);
+                    targetCtx.lineTo(x2, y2);
+                    targetCtx.stroke();
+                } else if (tool === 'rect') {
+                    const width = x2 - x1;
+                    const height = y2 - y1;
+                    targetCtx.strokeRect(x1, y1, width, height);
+                } else if (tool === 'circle') {
+                    const radiusX = Math.abs(x2 - x1) / 2;
+                    const radiusY = Math.abs(y2 - y1) / 2;
+                    const centerX = Math.min(x1, x2) + radiusX;
+                    const centerY = Math.min(y1, y2) + radiusY;
+                    targetCtx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, 2 * Math.PI);
+                    targetCtx.stroke();
+                }
+            }
+
+            // 활성 도형 편집기 렌더링 및 UI 동기화
+            function renderActiveShape() {
+                if (!activeShape) return;
+                previewCtx.save();
+                previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                previewCtx.restore();
+
+                previewCtx.save();
+                previewCtx.lineCap = 'round';
+                previewCtx.lineJoin = 'round';
+                previewCtx.globalCompositeOperation = 'source-over';
+                previewCtx.globalAlpha = 1.0;
+                previewCtx.strokeStyle = activeShape.color;
+                previewCtx.lineWidth = activeShape.size;
+                drawShape(previewCtx, activeShape.type, activeShape.x1, activeShape.y1, activeShape.x2, activeShape.y2);
+                previewCtx.restore();
+
+                const left = Math.min(activeShape.x1, activeShape.x2);
+                const top = Math.min(activeShape.y1, activeShape.y2);
+                const width = Math.max(Math.abs(activeShape.x2 - activeShape.x1), 16);
+                const height = Math.max(Math.abs(activeShape.y2 - activeShape.y1), 16);
+
+                shapeEditorWrapper.style.left = `${left}px`;
+                shapeEditorWrapper.style.top = `${top}px`;
+                shapeEditorWrapper.style.width = `${width}px`;
+                shapeEditorWrapper.style.height = `${height}px`;
+            }
+
+            // 활성 도형 확정하여 메인 캔버스에 그리기
+            function commitActiveShape() {
+                if (!activeShape) return;
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1.0;
+                ctx.strokeStyle = activeShape.color;
+                ctx.lineWidth = activeShape.size;
+                drawShape(ctx, activeShape.type, activeShape.x1, activeShape.y1, activeShape.x2, activeShape.y2);
+                ctx.restore();
+
+                cancelActiveShape();
+                saveState();
+            }
+
+            // 활성 도형 편집 취소
+            function cancelActiveShape() {
+                activeShape = null;
+                shapeEditorWrapper.classList.add('hidden');
+                previewCtx.save();
+                previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                previewCtx.restore();
+            }
+
+            // 형광펜 한 획을 일정한 투명도로 렌더링하는 헬퍼
+            function renderHighlighterStroke(targetCtx) {
+                if (highlighterPoints.length === 0) return;
+                targetCtx.save();
+                setupContextStyle(targetCtx);
+                targetCtx.beginPath();
+                targetCtx.moveTo(highlighterPoints[0].x, highlighterPoints[0].y);
+                if (highlighterPoints.length === 1) {
+                    targetCtx.lineTo(highlighterPoints[0].x, highlighterPoints[0].y);
+                } else {
+                    for (let i = 1; i < highlighterPoints.length; i++) {
+                        targetCtx.lineTo(highlighterPoints[i].x, highlighterPoints[i].y);
+                    }
+                }
+                targetCtx.stroke();
+                targetCtx.restore();
+            }
+
+            // 그리기 시작
+            function startDrawing(e) {
+                // 텍스트 입력창이나 도형 편집기 조작 중이면 일반 드로잉 방지
+                if (!textEditorWrapper.classList.contains('hidden')) {
+                    if (!textEditorWrapper.contains(e.target)) {
+                        commitTextInput();
+                    }
+                    return;
+                }
+
+                if (!shapeEditorWrapper.classList.contains('hidden')) {
+                    if (!shapeEditorWrapper.contains(e.target)) {
+                        commitActiveShape();
+                    }
+                    return;
+                }
+
+                if (e.cancelable) e.preventDefault();
+                const coords = getCoordinates(e);
+
+                // 텍스트 도구 선택 시 플로팅 입력창 열기
+                if (currentTool === 'text') {
+                    openTextInput(coords.x, coords.y);
+                    return;
+                }
+
+                isDrawing = true;
+                startX = coords.x;
+                startY = coords.y;
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    ctx.beginPath();
+                    ctx.moveTo(startX, startY);
+                    setupContextStyle(ctx);
+                    // 점 찍기 지원
+                    ctx.lineTo(startX, startY);
+                    ctx.stroke();
+                } else if (currentTool === 'highlighter') {
+                    highlighterPoints = [{ x: startX, y: startY }];
+                    renderHighlighterStroke(previewCtx);
+                }
+            }
+
+            // 그리기 진행
+            function draw(e) {
+                const coords = getCoordinates(e);
+                
+                // 커서 미리보기 (지우개 등)
+                drawCursorGuide(coords.x, coords.y);
+
+                if (!isDrawing) return;
+                if (e.cancelable) e.preventDefault();
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    ctx.lineTo(coords.x, coords.y);
+                    ctx.stroke();
+                } else if (currentTool === 'highlighter') {
+                    highlighterPoints.push({ x: coords.x, y: coords.y });
+                    previewCtx.save();
+                    previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                    previewCtx.restore();
+                    renderHighlighterStroke(previewCtx);
+                } else if (['line', 'rect', 'circle'].includes(currentTool)) {
+                    // 도형은 미리보기 캔버스에 실시간 렌더링
+                    previewCtx.save();
+                    previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                    previewCtx.restore();
+                    setupContextStyle(previewCtx);
+                    drawShape(previewCtx, currentTool, startX, startY, coords.x, coords.y);
+                }
+            }
+
+            // 그리기 종료
+            function stopDrawing(e) {
+                if (!isDrawing) return;
+                isDrawing = false;
+
+                if (currentTool === 'highlighter') {
+                    previewCtx.save();
+                    previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                    previewCtx.restore();
+                    // 기존 글씨/그림 뒤쪽(destination-over)에 반투명 형광펜을 한 번에 그려 글자가 선명하게 보이도록 처리
+                    ctx.save();
+                    setupContextStyle(ctx);
+                    ctx.globalCompositeOperation = 'destination-over';
+                    ctx.beginPath();
+                    if (highlighterPoints.length > 0) {
+                        ctx.moveTo(highlighterPoints[0].x, highlighterPoints[0].y);
+                        if (highlighterPoints.length === 1) {
+                            ctx.lineTo(highlighterPoints[0].x, highlighterPoints[0].y);
+                        } else {
+                            for (let i = 1; i < highlighterPoints.length; i++) {
+                                ctx.lineTo(highlighterPoints[i].x, highlighterPoints[i].y);
+                            }
+                        }
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                    highlighterPoints = [];
+                    saveState();
+                    return;
+                }
+
+                if (['line', 'rect', 'circle'].includes(currentTool)) {
+                    const rect = boardContainer.getBoundingClientRect();
+                    let endX = startX, endY = startY;
+                    if (e.changedTouches && e.changedTouches.length > 0) {
+                        endX = e.changedTouches[0].clientX - rect.left;
+                        endY = e.changedTouches[0].clientY - rect.top;
+                    } else if (e.clientX !== undefined) {
+                        endX = e.clientX - rect.left;
+                        endY = e.clientY - rect.top;
+                    }
+
+                    // 클릭만 한 경우 기본 크기로 생성
+                    if (Math.abs(endX - startX) < 5 && Math.abs(endY - startY) < 5) {
+                        endX = startX + 120;
+                        endY = startY + (currentTool === 'line' ? 0 : 80);
+                    }
+
+                    // 도형 편집기 활성화 (이동 및 크기 조절 가능)
+                    activeShape = {
+                        type: currentTool,
+                        x1: startX,
+                        y1: startY,
+                        x2: endX,
+                        y2: endY,
+                        color: currentColor,
+                        size: currentSize
+                    };
+                    shapeEditorWrapper.classList.remove('hidden');
+                    renderActiveShape();
+                    return;
+                }
+
+                saveState();
+            }
+
+            // 지우개/브러시 커서 가이드 표시
+            function drawCursorGuide(x, y) {
+                if (isDrawing && ['line', 'rect', 'circle'].includes(currentTool)) return;
+                if (activeShape) return; // 도형 편집 중에는 미리보기 캔버스 유지
+                previewCtx.save();
+                previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                previewCtx.restore();
+
+                if (currentTool === 'eraser') {
+                    const radius = Math.max(currentSize * 2.5, 16) / 2;
+                    previewCtx.beginPath();
+                    previewCtx.arc(x, y, radius, 0, Math.PI * 2);
+                    previewCtx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+                    previewCtx.lineWidth = 1.5;
+                    previewCtx.stroke();
+                    previewCtx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                    previewCtx.fill();
+                }
+            }
+
+            // 텍스트 상자 폰트 스타일 업데이트
+            function updateTextEditorFontStyle() {
+                textInput.style.color = currentColor;
+                textInput.style.fontSize = `${currentTextFontSize}px`;
+                textInput.style.fontFamily = "'Inter', 'Noto Sans KR', sans-serif";
+                textFontDisplay.textContent = `${currentTextFontSize}`;
+            }
+
+            // 텍스트 입력창 열기
+            function openTextInput(x, y) {
+                const rect = boardContainer.getBoundingClientRect();
+                const boxWidth = 260;
+                const boxHeight = 110;
+                const safeX = Math.max(8, Math.min(x, rect.width - boxWidth - 8));
+                const safeY = Math.max(8, Math.min(y, rect.height - boxHeight - 8));
+
+                currentTextFontSize = Math.max(currentSize * 4, 20);
+
+                textEditorWrapper.style.left = `${safeX}px`;
+                textEditorWrapper.style.top = `${safeY}px`;
+                textEditorWrapper.style.width = `${boxWidth}px`;
+                textEditorWrapper.style.height = `${boxHeight}px`;
+
+                updateTextEditorFontStyle();
+                textInput.value = '';
+                textEditorWrapper.classList.remove('hidden');
+                setTextEditMode(true);
+
+                setTimeout(() => textInput.focus(), 10);
+            }
+
+            // 텍스트 박스 편집 모드 / 읽기(완료) 모드 전환
+            function setTextEditMode(editing) {
+                isTextEditMode = editing;
+                const toolbar = textEditorWrapper.firstElementChild;
+                if (editing) {
+                    textEditorWrapper.classList.add('bg-stone-900/85', 'backdrop-blur-sm', 'border-2', 'border-dashed', 'border-emerald-400', 'shadow-2xl');
+                    textEditorWrapper.classList.remove('bg-transparent', 'border-transparent', 'cursor-pointer');
+                    if (toolbar) toolbar.classList.remove('hidden');
+                    textResizeHandle.classList.remove('hidden');
+                    textInput.readOnly = false;
+                    textInput.classList.remove('cursor-pointer');
+                    setTimeout(() => textInput.focus(), 10);
+                } else {
+                    textEditorWrapper.classList.remove('bg-stone-900/85', 'backdrop-blur-sm', 'border-2', 'border-dashed', 'border-emerald-400', 'shadow-2xl');
+                    textEditorWrapper.classList.add('bg-transparent', 'border-transparent', 'cursor-pointer');
+                    if (toolbar) toolbar.classList.add('hidden');
+                    textResizeHandle.classList.add('hidden');
+                    textInput.readOnly = true;
+                    textInput.classList.add('cursor-pointer');
+                    textInput.blur();
+                }
+            }
+
+            // 상자 너비에 맞춰 자동 줄바꿈 처리하며 캔버스에 텍스트 그리기
+            function commitTextInput() {
+                if (textEditorWrapper.classList.contains('hidden')) return;
+
+                const text = textInput.value;
+                const wrapperLeft = parseFloat(textEditorWrapper.style.left) || 0;
+                const wrapperTop = parseFloat(textEditorWrapper.style.top) || 0;
+                const inputRect = textInput.getBoundingClientRect();
+                const boardRect = boardContainer.getBoundingClientRect();
+
+                const textX = inputRect.left - boardRect.left + 10;
+                const textY = inputRect.top - boardRect.top + 6;
+                const maxWidth = Math.max(inputRect.width - 20, 40);
+
+                textEditorWrapper.classList.add('hidden');
+                setTextEditMode(true);
+                textInput.value = '';
+
+                if (text.trim() !== '') {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'source-over';
+                    ctx.globalAlpha = 1.0;
+                    ctx.fillStyle = currentColor;
+                    ctx.font = `500 ${currentTextFontSize}px 'Inter', 'Noto Sans KR', sans-serif`;
+                    ctx.textBaseline = 'top';
+
+                    const lineHeight = currentTextFontSize * 1.35;
+                    const paragraphs = text.split('\n');
+                    let drawY = textY;
+
+                    paragraphs.forEach((paragraph) => {
+                        if (paragraph === '') {
+                            drawY += lineHeight;
+                            return;
+                        }
+                        let currentLine = '';
+                        for (let i = 0; i < paragraph.length; i++) {
+                            const char = paragraph[i];
+                            const testLine = currentLine + char;
+                            if (ctx.measureText(testLine).width > maxWidth && currentLine !== '') {
+                                ctx.fillText(currentLine, textX, drawY);
+                                currentLine = char;
+                                drawY += lineHeight;
+                            } else {
+                                currentLine = testLine;
+                            }
+                        }
+                        if (currentLine !== '') {
+                            ctx.fillText(currentLine, textX, drawY);
+                            drawY += lineHeight;
+                        }
+                    });
+
+                    ctx.restore();
+                    saveState();
+                }
+            }
+
+            // 텍스트 입력 취소
+            function cancelTextInput() {
+                textEditorWrapper.classList.add('hidden');
+                setTextEditMode(true);
+                textInput.value = '';
+            }
+
+            // 텍스트 상자 드래그 이동 및 크기 조절 인터랙션 설정
+            let textActionMode = null; // 'drag' | 'resize' | null
+            let actionStartX = 0;
+            let actionStartY = 0;
+            let initBoxLeft = 0;
+            let initBoxTop = 0;
+            let initBoxWidth = 0;
+            let initBoxHeight = 0;
+
+            function startTextBoxAction(mode, e) {
+                e.stopPropagation();
+                if (e.cancelable) e.preventDefault();
+                textActionMode = mode;
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                actionStartX = clientX;
+                actionStartY = clientY;
+                initBoxLeft = parseFloat(textEditorWrapper.style.left) || 0;
+                initBoxTop = parseFloat(textEditorWrapper.style.top) || 0;
+                initBoxWidth = textEditorWrapper.offsetWidth;
+                initBoxHeight = textEditorWrapper.offsetHeight;
+            }
+
+            textDragHandle.addEventListener('mousedown', (e) => startTextBoxAction('drag', e));
+            textDragHandle.addEventListener('touchstart', (e) => startTextBoxAction('drag', e), { passive: false });
+
+            textResizeHandle.addEventListener('mousedown', (e) => startTextBoxAction('resize', e));
+            textResizeHandle.addEventListener('touchstart', (e) => startTextBoxAction('resize', e), { passive: false });
+
+            // 도형 편집기 드래그 이동 및 크기 조절 인터랙션 설정
+            let shapeActionMode = null; // 'drag' | 'resize' | null
+            let shapeStartMouseX = 0;
+            let shapeStartMouseY = 0;
+            let initShape = null;
+
+            function startShapeAction(mode, e) {
+                if (!activeShape) return;
+                e.stopPropagation();
+                if (e.cancelable) e.preventDefault();
+                shapeActionMode = mode;
+                shapeStartMouseX = e.touches ? e.touches[0].clientX : e.clientX;
+                shapeStartMouseY = e.touches ? e.touches[0].clientY : e.clientY;
+                initShape = { ...activeShape };
+            }
+
+            shapeDragHandle.addEventListener('mousedown', (e) => startShapeAction('drag', e));
+            shapeDragHandle.addEventListener('touchstart', (e) => startShapeAction('drag', e), { passive: false });
+            shapeInnerDrag.addEventListener('mousedown', (e) => startShapeAction('drag', e));
+            shapeInnerDrag.addEventListener('touchstart', (e) => startShapeAction('drag', e), { passive: false });
+
+            shapeResizeHandle.addEventListener('mousedown', (e) => startShapeAction('resize', e));
+            shapeResizeHandle.addEventListener('touchstart', (e) => startShapeAction('resize', e), { passive: false });
+
+            shapeConfirmBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                commitActiveShape();
+            });
+
+            shapeCancelBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                cancelActiveShape();
+            });
+
+            function handleTextBoxMove(e) {
+                if (shapeActionMode && activeShape && initShape) {
+                    if (e.cancelable) e.preventDefault();
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    const dx = clientX - shapeStartMouseX;
+                    const dy = clientY - shapeStartMouseY;
+                    const boardRect = boardContainer.getBoundingClientRect();
+
+                    if (shapeActionMode === 'drag') {
+                        const minX = Math.min(initShape.x1, initShape.x2);
+                        const maxX = Math.max(initShape.x1, initShape.x2);
+                        const minY = Math.min(initShape.y1, initShape.y2);
+                        const maxY = Math.max(initShape.y1, initShape.y2);
+
+                        const clampedDx = Math.max(-minX, Math.min(dx, boardRect.width - maxX));
+                        const clampedDy = Math.max(-minY, Math.min(dy, boardRect.height - maxY));
+
+                        activeShape.x1 = initShape.x1 + clampedDx;
+                        activeShape.x2 = initShape.x2 + clampedDx;
+                        activeShape.y1 = initShape.y1 + clampedDy;
+                        activeShape.y2 = initShape.y2 + clampedDy;
+                    } else if (shapeActionMode === 'resize') {
+                        const isX2Right = initShape.x2 >= initShape.x1;
+                        const isY2Bottom = initShape.y2 >= initShape.y1;
+
+                        if (isX2Right) {
+                            activeShape.x2 = Math.max(initShape.x1 + 16, Math.min(initShape.x2 + dx, boardRect.width - 4));
+                        } else {
+                            activeShape.x1 = Math.max(initShape.x2 + 16, Math.min(initShape.x1 + dx, boardRect.width - 4));
+                        }
+
+                        if (isY2Bottom) {
+                            activeShape.y2 = Math.max(initShape.y1 + 16, Math.min(initShape.y2 + dy, boardRect.height - 4));
+                        } else {
+                            activeShape.y1 = Math.max(initShape.y2 + 16, Math.min(initShape.y1 + dy, boardRect.height - 4));
+                        }
+                    }
+                    renderActiveShape();
+                    return;
+                }
+
+                if (!textActionMode) return;
+                if (e.cancelable) e.preventDefault();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                const dx = clientX - actionStartX;
+                const dy = clientY - actionStartY;
+                const boardRect = boardContainer.getBoundingClientRect();
+
+                if (textActionMode === 'drag') {
+                    const newLeft = Math.max(0, Math.min(initBoxLeft + dx, boardRect.width - textEditorWrapper.offsetWidth));
+                    const newTop = Math.max(0, Math.min(initBoxTop + dy, boardRect.height - textEditorWrapper.offsetHeight));
+                    textEditorWrapper.style.left = `${newLeft}px`;
+                    textEditorWrapper.style.top = `${newTop}px`;
+                } else if (textActionMode === 'resize') {
+                    const newWidth = Math.max(180, Math.min(initBoxWidth + dx, boardRect.width - initBoxLeft));
+                    const newHeight = Math.max(85, Math.min(initBoxHeight + dy, boardRect.height - initBoxTop));
+                    textEditorWrapper.style.width = `${newWidth}px`;
+                    textEditorWrapper.style.height = `${newHeight}px`;
+                }
+            }
+
+            function endTextBoxAction() {
+                if (shapeActionMode) {
+                    shapeActionMode = null;
+                    initShape = null;
+                }
+                if (textActionMode) {
+                    textActionMode = null;
+                    textInput.focus();
+                }
+            }
+
+            window.addEventListener('mousemove', handleTextBoxMove);
+            window.addEventListener('touchmove', handleTextBoxMove, { passive: false });
+            window.addEventListener('mouseup', endTextBoxAction);
+            window.addEventListener('touchend', endTextBoxAction);
+
+            // 텍스트 상자 내부 버튼 이벤트
+            textConfirmBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                commitTextInput();
+            });
+
+            textCancelBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                cancelTextInput();
+            });
+
+            textFontDec.addEventListener('click', (e) => {
+                e.stopPropagation();
+                currentTextFontSize = Math.max(14, currentTextFontSize - 4);
+                updateTextEditorFontStyle();
+                textInput.focus();
+            });
+
+            textFontInc.addEventListener('click', (e) => {
+                e.stopPropagation();
+                currentTextFontSize = Math.min(72, currentTextFontSize + 4);
+                updateTextEditorFontStyle();
+                textInput.focus();
+            });
+
+            // 텍스트 에디터 키보드 이벤트 (Enter: 줄바꿈, Esc: 편집 완료)
+            textInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    if (textInput.value.trim() === '') {
+                        cancelTextInput();
+                    } else {
+                        setTextEditMode(false);
+                    }
+                }
+            });
+
+            // 편집 완료된 텍스트 박스를 다시 클릭하면 편집 모드로 전환
+            textEditorWrapper.addEventListener('mousedown', (e) => {
+                if (!isTextEditMode && !textEditorWrapper.classList.contains('hidden')) {
+                    e.stopPropagation();
+                    setTextEditMode(true);
+                }
+            });
+            textEditorWrapper.addEventListener('touchstart', (e) => {
+                if (!isTextEditMode && !textEditorWrapper.classList.contains('hidden')) {
+                    e.stopPropagation();
+                    setTextEditMode(true);
+                }
+            }, { passive: false });
+
+            // 캔버스 마우스 / 터치 이벤트 바인딩
+            boardContainer.addEventListener('mousedown', startDrawing);
+            boardContainer.addEventListener('mousemove', draw);
+            window.addEventListener('mouseup', stopDrawing);
+            boardContainer.addEventListener('mouseleave', () => {
+                if (!activeShape) {
+                    previewCtx.save();
+                    previewCtx.setTransform(1, 0, 0, 1, 0, 0);
+                    previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+                    previewCtx.restore();
+                }
+            });
+
+            boardContainer.addEventListener('touchstart', startDrawing, { passive: false });
+            boardContainer.addEventListener('touchmove', draw, { passive: false });
+            window.addEventListener('touchend', stopDrawing);
+
+            // 도구 선택 버튼 이벤트
+            function selectTool(toolName) {
+                commitTextInput(); // 도구 변경 시 작성 중인 텍스트 확정
+                commitActiveShape(); // 도구 변경 시 편집 중인 도형 확정
+                currentTool = toolName;
+                toolButtons.forEach(btn => {
+                    if (btn.dataset.tool === toolName) {
+                        btn.classList.add('active');
+                    } else {
+                        btn.classList.remove('active');
+                    }
+                });
+
+                // 커서 스타일 변경
+                if (toolName === 'text') {
+                    boardContainer.style.cursor = 'text';
+                } else if (toolName === 'eraser') {
+                    boardContainer.style.cursor = 'none';
+                } else {
+                    boardContainer.style.cursor = 'crosshair';
+                }
+            }
+
+            toolButtons.forEach(btn => {
+                btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+            });
+
+            // 색상 선택 버튼 이벤트
+            function selectColor(colorHex, activeBtn = null) {
+                currentColor = colorHex;
+                colorButtons.forEach(btn => btn.classList.remove('active'));
+                if (activeBtn) {
+                    activeBtn.classList.add('active');
+                }
+                // 지우개 사용 중 색상을 누르면 자동으로 일반 펜으로 전환
+                if (currentTool === 'eraser') {
+                    selectTool('pen');
+                }
+                // 편집 중인 도형이 있으면 색상 즉시 반영
+                if (activeShape) {
+                    activeShape.color = currentColor;
+                    renderActiveShape();
+                }
+                // 텍스트 입력 중이면 글자 색상 즉시 반영
+                if (!textEditorWrapper.classList.contains('hidden')) {
+                    updateTextEditorFontStyle();
+                }
+            }
+
+            colorButtons.forEach(btn => {
+                btn.addEventListener('click', () => selectColor(btn.dataset.color, btn));
+            });
+
+            customColorPicker.addEventListener('input', (e) => {
+                selectColor(e.target.value, null);
+            });
+
+            // 굵기 조절 슬라이더 이벤트
+            strokeSizeInput.addEventListener('input', (e) => {
+                currentSize = parseInt(e.target.value, 10);
+                sizeLabel.textContent = `${currentSize}px`;
+                if (activeShape) {
+                    activeShape.size = currentSize;
+                    renderActiveShape();
+                }
+            });
+
+            // Undo / Redo 버튼
+            btnUndo.addEventListener('click', () => {
+                if (activeShape) {
+                    cancelActiveShape();
+                    return;
+                }
+                undo();
+            });
+            btnRedo.addEventListener('click', redo);
+
+            // 전체 지우기 모달 제어
+            btnClear.addEventListener('click', () => {
+                clearModal.classList.remove('hidden');
+            });
+
+            modalCancel.addEventListener('click', () => {
+                clearModal.classList.add('hidden');
+            });
+
+            modalConfirm.addEventListener('click', () => {
+                commitTextInput();
+                cancelActiveShape();
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+                ctx.restore();
+                saveState();
+                clearModal.classList.add('hidden');
+                showToast('칠판 전체를 깨끗하게 지웠습니다.');
+            });
+
+            // 칠판 저장 기능 (칠판 배경색과 함께 합성하여 PNG 다운로드)
+            btnSave.addEventListener('click', () => {
+                commitTextInput();
+                commitActiveShape();
+
+                const exportCanvas = document.createElement('canvas');
+                exportCanvas.width = mainCanvas.width;
+                exportCanvas.height = mainCanvas.height;
+                const exportCtx = exportCanvas.getContext('2d');
+
+                // 칠판 녹색 배경 그라데이션 렌더링
+                const grad = exportCtx.createRadialGradient(
+                    exportCanvas.width * 0.5, exportCanvas.height * 0.45, 50,
+                    exportCanvas.width * 0.5, exportCanvas.height * 0.5, Math.max(exportCanvas.width, exportCanvas.height) * 0.7
+                );
+                grad.addColorStop(0, '#234736');
+                grad.addColorStop(1, '#12281e');
+                exportCtx.fillStyle = grad;
+                exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+                // 필기 내용 합성
+                exportCtx.drawImage(mainCanvas, 0, 0);
+
+                // 파일 다운로드 트리거
+                const now = new Date();
+                const timestamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+                
+                const link = document.createElement('a');
+                link.download = `스마트칠판_${timestamp}.png`;
+                link.href = exportCanvas.toDataURL('image/png');
+                link.click();
+
+                showToast('칠판 이미지가 성공적으로 저장되었습니다!');
+            });
+
+            // PC 키보드 단축키 지원
+            window.addEventListener('keydown', (e) => {
+                // 텍스트를 실제로 입력(편집) 중일 때만 단축키 무시
+                if (!textEditorWrapper.classList.contains('hidden') && isTextEditMode) return;
+                if (!clearModal.classList.contains('hidden')) {
+                    if (e.key === 'Escape') clearModal.classList.add('hidden');
+                    return;
+                }
+
+                // 도형 편집 중 Enter로 확정, Esc로 취소
+                if (!shapeEditorWrapper.classList.contains('hidden')) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitActiveShape();
+                        return;
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        cancelActiveShape();
+                        return;
+                    }
+                }
+
+                // Ctrl+Z (Undo) / Ctrl+Y 또는 Ctrl+Shift+Z (Redo)
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                    e.preventDefault();
+                    if (e.shiftKey) {
+                        redo();
+                    } else {
+                        undo();
+                    }
+                    return;
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                    e.preventDefault();
+                    redo();
+                    return;
+                }
+
+                // 단일 키 도구 단축키
+                switch (e.key.toLowerCase()) {
+                    case 'p': selectTool('pen'); break;
+                    case 'h': selectTool('highlighter'); break;
+                    case 'e': selectTool('eraser'); break;
+                    case 'l': selectTool('line'); break;
+                    case 'r': selectTool('rect'); break;
+                    case 'c': selectTool('circle'); break;
+                    case 't': selectTool('text'); break;
+                }
+            });
+
+            // 초기 실행 및 창 크기 변경 대응
+            resizeCanvases();
+            saveState(); // 초기 빈 상태 저장
+
+            let resizeTimer;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(resizeCanvases, 100);
+            });
+        });
+    </script>
+</body>
+</html>
